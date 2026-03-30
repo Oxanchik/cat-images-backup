@@ -1,0 +1,178 @@
+"""Конфигурационные параметры приложения"""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Tuple, Optional
+
+import requests
+from colorama import Fore, Style
+
+
+@dataclass
+class Config:
+    """Класс конфигурации"""
+
+    # API
+    CAT_API_BASE_URL: str = "https://cataas.com"
+    YANDEX_DISK_API_URL: str = "https://cloud-api.yandex.net/v1/disk"
+
+    # Настройки приложения
+    FOLDER_NAME: str = "PYAPI-146"
+    DATE_FORMAT: str = "%Y-%m-%d_%H-%M-%S"
+    CONNECT_TIMEOUT: int = 5
+    CHECK_TIMEOUT: int = 10
+    READ_TIMEOUT: int = 30
+
+    # Пути
+    PROJECT_ROOT: Path = Path(__file__).parent.resolve()
+    PRIVATE_DIR: Path = PROJECT_ROOT / "private"
+    TOKEN_FILE: Path = PRIVATE_DIR / "token.txt"
+    REPORTS_DIR: Path = PROJECT_ROOT / "reports"
+    OUTPUT_FILE_BASE: str = "upload_info"
+
+    @classmethod
+    def _validate_token(cls, token: str) -> Tuple[bool, Optional[str]]:
+        """
+        Проверить валидность токена через API Яндекс.Диска
+
+        Args:
+            token: Токен для проверки
+
+        Returns:
+            Tuple[bool, Optional[str]]:
+                - (True, None) - токен валидный
+                - (False, "invalid") - токен невалидный
+                - (False, "network") - ошибка сети/соединения
+                - (False, "timeout") - истекло время ожидания
+                - (False, "encoding") - ошибка кодировки (не-ASCII символы)
+                - (False, "error_msg") - другая ошибка
+
+        """
+        try:
+            try:
+                token.encode('ascii')
+            except UnicodeEncodeError:
+                return False, "encoding"
+
+            url = f"{cls.YANDEX_DISK_API_URL}"
+            headers = {"Authorization": f"OAuth {token}"}
+
+            response = requests.get(
+                url,
+                headers=headers,
+                timeout=(Config.CONNECT_TIMEOUT, Config.CHECK_TIMEOUT)
+            )
+
+            if response.status_code == 200:
+                return True, None
+            elif response.status_code == 401:
+                return False, "invalid"
+            else:
+                # Другие ошибки (500 Internal Server Error, 403 Forbidden и т.д.)
+                return False, f"http_{response.status_code}"
+
+        except requests.exceptions.ConnectionError:
+            return False, "network"
+        except requests.exceptions.Timeout:
+            return False, "timeout"
+        except requests.exceptions.RequestException as e:
+            return False, f"request_error: {str(e)}"
+
+    @classmethod
+    def get_token(cls) -> str:
+        """
+        Получить токен из файла или запросить у пользователя
+
+        Returns:
+            str: Валидный токен Яндекс Диска
+
+        Raises:
+            ValueError: Если токен не введен
+            ConnectionError: Если нет соединения
+            TimeoutError: Если превышено время ожидания
+
+        """
+        # Загружаем токен из файла:
+        if cls.TOKEN_FILE.exists():
+            try:
+                with open(cls.TOKEN_FILE, 'r', encoding='utf-8') as f:
+                    token = f.read().strip()
+                    if token:
+                        is_valid, error_type = cls._validate_token(token)
+
+                        if is_valid:
+                            print(f"{Fore.GREEN}✅ Токен загружен из {cls.TOKEN_FILE}{Style.RESET_ALL}")
+                            return token
+                        else:
+                            if error_type == "invalid":
+                                print(f"{Fore.RED}Токен в {cls.TOKEN_FILE} недействителен{Style.RESET_ALL}")
+                                cls.TOKEN_FILE.unlink()
+                                print("Недействительный токен удален. Будет запрошен новый.")
+                            elif error_type == "network":
+                                print("Не удалось проверить токен: нет соединения с интернетом")
+                                print("Проверьте подключение и запустите программу снова")
+                                raise ConnectionError(f"{Fore.YELLOW}Нет подключения к интернету{Style.RESET_ALL}")
+                            elif error_type == "timeout":
+                                print("Таймаут при проверке токена. Сервер Яндекс Диска не отвечает")
+                                print("Попробуйте позже или проверьте соединение")
+                                raise TimeoutError(f"{Fore.YELLOW}Превышено время ожидания{Style.RESET_ALL}")
+                            else:
+                                print(f"Ошибка при проверке токена: {error_type}")
+                                raise ConnectionError(f"{Fore.YELLOW}Ошибка соединения с Яндекс Диском{Style.RESET_ALL}")
+            except (ConnectionError, TimeoutError):
+                raise
+            except Exception as e:
+                print(f"{Fore.YELLOW}Ошибка чтения токена: {e}{Style.RESET_ALL}")
+
+        # Если файла нет, запрашиваем:
+        print("\nПолучение токена Яндекс Диска")
+        print("1. Перейдите на https://yandex.ru/dev/disk/poligon/")
+        print("2. Нажмите 'Получить OAuth-токен'")
+        print("3. Скопируйте полученный токен")
+        while True:
+            token = input("4. Введите токен Яндекс Диска: ").strip()
+
+            if not token:
+                raise ValueError(f"{Fore.YELLOW}Токен не может быть пустым!{Style.RESET_ALL}")
+
+            print("Проверка токена...")
+            is_valid, error_type = cls._validate_token(token)
+
+            if is_valid:
+                print(f"{Fore.GREEN}✅ Токен действителен!{Style.RESET_ALL}")
+                break
+            else:
+                # Разные сообщения для разных ошибок:
+                if error_type == "invalid":
+                    print(f"{Fore.RED}Токен недействителен! Проверьте правильность ввода.{Style.RESET_ALL}")
+                    print("Убедитесь, что вы скопировали полный токен с Полигона")
+                elif error_type == "network":
+                    print(f"{Fore.YELLOW}Нет соединения с интернетом!{Style.RESET_ALL}")
+                    print("Проверьте подключение и попробуйте снова")
+                elif error_type == "timeout":
+                    print(f"{Fore.YELLOW}Превышено время ожидания ответа от сервера!{Style.RESET_ALL}")
+                    print("Проверьте соединение или попробуйте позже")
+                elif error_type == "encoding":
+                    print(f"{Fore.RED}Токен содержит недопустимые символы!{Style.RESET_ALL}")
+                    print("Токен должен состоять только из латинских букв, цифр и символов '_', '-', '.'")
+                else:
+                    print(f"{Fore.YELLOW}Ошибка проверки токена: {error_type}{Style.RESET_ALL}")
+
+                retry = input("\nПопробовать еще раз? (y/n): ").lower().strip()
+                if retry not in 'y':
+                    raise ValueError(f"{Fore.YELLOW}Выход: не удалось получить валидный токен{Style.RESET_ALL}")
+
+        # Предлагаем сохранить
+        save = input("Сохранить токен для следующих запусков? (y/n): ").lower().strip()
+        save = save.replace('\t', '').replace(' ', '')
+        if save == 'y':
+            try:
+                cls.PRIVATE_DIR.mkdir(parents=True, exist_ok=True)
+                with open(cls.TOKEN_FILE, 'w', encoding='utf-8') as f:
+                    f.write(token)
+                print(f"{Fore.GREEN}✅ Токен сохранен в {cls.TOKEN_FILE}{Style.RESET_ALL}")
+                print("Файл с сохраненным токеном находится в .gitignore и не будет отправлен в репозиторий" )
+            except Exception as e:
+                print(f"{Fore.YELLOW}Не удалось сохранить токен: {e}{Style.RESET_ALL}")
+                print("Токен будет использован только в текущей сессии")
+        return token
