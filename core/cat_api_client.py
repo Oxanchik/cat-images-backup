@@ -22,9 +22,13 @@ class CatAPIClient:
             'Accept': 'image/jpeg,image/png,image/*'
         })
 
-    def __del__(self):
-        if hasattr(self, '_session'):
-            self._session.close()
+    def __enter__(self):
+        """Вход в контекстный менеджер"""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """Выход из контекстного менеджера - гарантированно закрываем сессию"""
+        self._session.close()
 
     def _check_connection(self) -> bool:
         """

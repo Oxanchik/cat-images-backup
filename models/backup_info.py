@@ -68,4 +68,4 @@ class BackupReport:
         self.files.append(file_info)
         self.total_files = len(self.files)
         self.total_size_bytes += file_info.size_bytes
-        self.total_size_kb = self.total_size_bytes / 1024
+        self.total_size_kb = round(self.total_size_bytes / 1024, 2)

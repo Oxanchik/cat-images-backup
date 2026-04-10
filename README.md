@@ -30,13 +30,13 @@ cd cat-images-backup
 
 Windows:
 ```bash
-python -m venv venv
+python -m venv .venv
 .venv\Scripts\activate
 ```
 
 macOS / Linux:
 ```bash
-python3 -m venv venv
+python3 -m venv .venv
 source .venv/bin/activate
 ```
 
@@ -45,23 +45,33 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-**5. Получите токен Яндекс Диска на [Полигоне](https://yandex.ru/dev/disk/poligon/)**
+**5. Настройте токен Яндекс.Диска**
+```bash
+# Скопируйте файл-пример
+cp .env.example .env        # macOS/Linux
+copy .env.example .env      # Windows
+```
 
-**6. Запустите программу:**
+**6. Получите токен Яндекс Диска на [Полигоне](https://yandex.ru/dev/disk/poligon/)**
+
+**7. Вставьте токен в файл `.env`**
+Откройте файл .env в любом текстовом редакторе и замените your_token_here на ваш токен:
+```bash
+YANDEX_TOKEN=y0_AgAAAAABXk3QA...
+```
+
+**8. Запустите программу:**
 ```bash
 python main.py
 ```
-**7. Введите текст для картинок (через запятую)**
+**9. Введите текст для картинок (через запятую)**
 
-**8. Введите токен Яндекс Диска**
 
 ## Пример работы
 ```text
 Введите текст для картинок (через запятую): hello, cute cat, fun
-Введите токен Яндекс Диска: xxxxxxxxxxxxxx
-
-Проверка токена...
-✅ Токен действителен!
+Проверка токена из переменной окружения...
+✅ Токен загружен из переменной окружения
 
 Начинаем резервное копирование...
 Получено картинок: 3 из 3

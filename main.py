@@ -3,8 +3,6 @@
 import sys
 from datetime import datetime
 
-import requests
-
 from config import Config
 from core import CatAPIClient, YandexDiskClient
 from models import BackupReport
@@ -23,52 +21,28 @@ def main():
         sys.exit(1)
 
     # Получаем токен
-    try:
-        token = Config.get_token()
-    except ConnectionError as e:
-        print(f"\nОшибка сети: {e}")
-        print("Проверьте подключение к интернету и запустите программу снова")
-        sys.exit(1)
-    except TimeoutError as e:
-        print(f"\nИстекло время ожидания: {e}")
-        print("Сервер Яндекс.Диска не отвечает. Попробуйте позже.")
-        sys.exit(1)
-    except ValueError as e:
-        print(f"\n{e}")
-        sys.exit(1)
-    except Exception as e:
-        print(f"\nНеожиданная ошибка: {e}")
-        sys.exit(1)
+    token = Config.get_token()
 
     # Получаем картинки
     print("\nНачинаем резервное копирование...")
-    cat_client = CatAPIClient()
-    images = cat_client.get_multiple_images(texts)
+    with CatAPIClient() as cat_client:
+        images = cat_client.get_multiple_images(texts)
 
     if not images:
         print("Не удалось получить ни одной картинки!")
         sys.exit(1)
 
     # Загружаем на диск
-    disk_client = YandexDiskClient(token)
-    try:
+    with YandexDiskClient(token) as disk_client:
         if not disk_client.check_access():
             print("Нет доступа к Яндекс.Диску. Проверьте токен.")
             sys.exit(1)
-    except requests.exceptions.ConnectionError:
-        print("Нет соединения с интернетом!")
-        print("Проверьте подключение и запустите программу снова")
-        sys.exit(1)
-    except requests.exceptions.Timeout:
-        print("Таймаут при подключении к Яндекс.Диску!")
-        print("Попробуйте позже")
-        sys.exit(1)
 
-    if not disk_client.create_folder(Config.FOLDER_NAME):
-        print("Не удалось создать папку!")
-        sys.exit(1)
+        if not disk_client.create_folder(Config.FOLDER_NAME):
+            print("Не удалось создать папку!")
+            sys.exit(1)
 
-    uploaded_files = disk_client.upload_multiple_images(Config.FOLDER_NAME, images)
+        uploaded_files = disk_client.upload_multiple_images(Config.FOLDER_NAME, images)
 
     # Создаем и сохраняем отчет
     report = BackupReport.create_empty(Config.FOLDER_NAME)

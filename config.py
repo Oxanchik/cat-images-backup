@@ -1,12 +1,16 @@
 """Конфигурационные параметры приложения"""
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Tuple, Optional
 
 import requests
 from colorama import Fore, Style
+from dotenv import load_dotenv, set_key, unset_key
 
+# Загружаем переменные из .env
+load_dotenv()
 
 @dataclass
 class Config:
@@ -25,10 +29,22 @@ class Config:
 
     # Пути
     PROJECT_ROOT: Path = Path(__file__).parent.resolve()
-    PRIVATE_DIR: Path = PROJECT_ROOT / "private"
-    TOKEN_FILE: Path = PRIVATE_DIR / "token.txt"
     REPORTS_DIR: Path = PROJECT_ROOT / "reports"
     OUTPUT_FILE_BASE: str = "upload_info"
+    ENV_PATH: Path = PROJECT_ROOT / ".env"
+
+    # Переменные окружения
+    YANDEX_TOKEN = os.getenv("YANDEX_TOKEN")
+
+    @classmethod
+    def _remove_token_from_env(cls) -> None:
+        """Удалить YANDEX_TOKEN из .env файла с помощью unset_key"""
+        if cls.ENV_PATH.exists():
+            try:
+                unset_key(str(cls.ENV_PATH), "YANDEX_TOKEN")
+                print(f"{Fore.YELLOW}Недействительный токен удален из {cls.ENV_PATH}{Style.RESET_ALL}")
+            except Exception as e:
+                print(f"{Fore.YELLOW}Не удалось удалить токен из .env: {e}{Style.RESET_ALL}")
 
     @classmethod
     def _validate_token(cls, token: str) -> Tuple[bool, Optional[str]]:
@@ -92,37 +108,31 @@ class Config:
             TimeoutError: Если превышено время ожидания
 
         """
-        # Загружаем токен из файла:
-        if cls.TOKEN_FILE.exists():
-            try:
-                with open(cls.TOKEN_FILE, 'r', encoding='utf-8') as f:
-                    token = f.read().strip()
-                    if token:
-                        is_valid, error_type = cls._validate_token(token)
+        YANDEX_TOKEN = cls.YANDEX_TOKEN
+        if YANDEX_TOKEN:
+            print(f"{Fore.CYAN}Проверка токена из переменной окружения...{Style.RESET_ALL}")
+            is_valid, error_type = cls._validate_token(YANDEX_TOKEN)
 
-                        if is_valid:
-                            print(f"{Fore.GREEN}✅ Токен загружен из {cls.TOKEN_FILE}{Style.RESET_ALL}")
-                            return token
-                        else:
-                            if error_type == "invalid":
-                                print(f"{Fore.RED}Токен в {cls.TOKEN_FILE} недействителен{Style.RESET_ALL}")
-                                cls.TOKEN_FILE.unlink()
-                                print("Недействительный токен удален. Будет запрошен новый.")
-                            elif error_type == "network":
-                                print("Не удалось проверить токен: нет соединения с интернетом")
-                                print("Проверьте подключение и запустите программу снова")
-                                raise ConnectionError(f"{Fore.YELLOW}Нет подключения к интернету{Style.RESET_ALL}")
-                            elif error_type == "timeout":
-                                print("Таймаут при проверке токена. Сервер Яндекс Диска не отвечает")
-                                print("Попробуйте позже или проверьте соединение")
-                                raise TimeoutError(f"{Fore.YELLOW}Превышено время ожидания{Style.RESET_ALL}")
-                            else:
-                                print(f"Ошибка при проверке токена: {error_type}")
-                                raise ConnectionError(f"{Fore.YELLOW}Ошибка соединения с Яндекс Диском{Style.RESET_ALL}")
-            except (ConnectionError, TimeoutError):
-                raise
-            except Exception as e:
-                print(f"{Fore.YELLOW}Ошибка чтения токена: {e}{Style.RESET_ALL}")
+            if is_valid:
+                print(f"{Fore.GREEN}✅ Токен загружен из переменной окружения{Style.RESET_ALL}")
+                return YANDEX_TOKEN
+            else:
+                if error_type == "invalid":
+                    print(f"{Fore.RED}Токен в переменной окружения недействителен{Style.RESET_ALL}")
+                    cls._remove_token_from_env()
+                    cls.YANDEX_TOKEN = None
+                    print("Недействительный токен удален. Будет запрошен новый.")
+                elif error_type == "network":
+                    print(f"{Fore.YELLOW}Не удалось проверить токен: нет соединения с интернетом{Style.RESET_ALL}")
+                    print(f"{Fore.YELLOW}Проверьте подключение и запустите программу снова{Style.RESET_ALL}")
+                    raise ConnectionError(f"{Fore.YELLOW}Нет подключения к интернету{Style.RESET_ALL}")
+                elif error_type == "timeout":
+                    print("Таймаут при проверке токена. Сервер Яндекс Диска не отвечает")
+                    print("Попробуйте позже или проверьте соединение")
+                    raise TimeoutError(f"{Fore.YELLOW}Превышено время ожидания{Style.RESET_ALL}")
+                else:
+                    print(f"Ошибка при проверке токена: {error_type}")
+                    raise ConnectionError(f"{Fore.YELLOW}Ошибка соединения с Яндекс Диском{Style.RESET_ALL}")
 
         # Если файла нет, запрашиваем:
         print("\nПолучение токена Яндекс Диска")
@@ -167,12 +177,14 @@ class Config:
         save = save.replace('\t', '').replace(' ', '')
         if save == 'y':
             try:
-                cls.PRIVATE_DIR.mkdir(parents=True, exist_ok=True)
-                with open(cls.TOKEN_FILE, 'w', encoding='utf-8') as f:
-                    f.write(token)
-                print(f"{Fore.GREEN}✅ Токен сохранен в {cls.TOKEN_FILE}{Style.RESET_ALL}")
-                print("Файл с сохраненным токеном находится в .gitignore и не будет отправлен в репозиторий" )
+                set_key(str(cls.ENV_PATH), "YANDEX_TOKEN", token)
+                print(f"{Fore.GREEN}✅ Токен сохранен в {cls.ENV_PATH}{Style.RESET_ALL}")
+                print("Файл с сохраненным токеном .env находится в .gitignore и не будет отправлен в репозиторий")
+                cls.YANDEX_TOKEN = token
             except Exception as e:
                 print(f"{Fore.YELLOW}Не удалось сохранить токен: {e}{Style.RESET_ALL}")
                 print("Токен будет использован только в текущей сессии")
+        else:
+            cls.YANDEX_TOKEN = token
+
         return token
