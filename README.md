@@ -22,7 +22,7 @@ python --version
 
 **2. Клонируйте репозиторий:**
 ```bash
-git clone git@github.com:Oxanchik/cat-images-backup.git
+git clone git@github.com:oxana-dev/cat-images-backup.git
 cd cat-images-backup
 ```
 
